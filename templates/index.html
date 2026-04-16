@@ -1,0 +1,629 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>FocusLens — AI 집중도 측정기</title>
+<link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Noto+Sans+KR:wght@300;400;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #f0f4f8;
+    --surface: #ffffff;
+    --border: #d8e2ec;
+    --accent: #2563eb;
+    --accent-light: #eff6ff;
+    --warn: #f59e0b;
+    --danger: #ef4444;
+    --text: #1e293b;
+    --muted: #94a3b8;
+    --focus-color: #16a34a;
+    --drowsy-color: #f59e0b;
+    --away-color: #ef4444;
+    --shadow: 0 2px 12px rgba(0,0,0,0.07);
+    --shadow-md: 0 4px 24px rgba(0,0,0,0.10);
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Noto Sans KR', sans-serif;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+  }
+
+  header {
+    background: var(--surface);
+    padding: 18px 40px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    box-shadow: var(--shadow);
+  }
+
+  .logo {
+    font-family: 'Space Mono', monospace;
+    font-size: 1.1rem;
+    color: var(--accent);
+    letter-spacing: 2px;
+    font-weight: 700;
+  }
+
+  .nav-link {
+    color: var(--muted);
+    text-decoration: none;
+    font-size: 0.88rem;
+    transition: color 0.2s;
+    font-weight: 500;
+  }
+  .nav-link:hover { color: var(--accent); }
+
+  .main {
+    flex: 1;
+    display: grid;
+    grid-template-columns: 1fr 400px;
+  }
+
+  /* 왼쪽: 카메라 */
+  .camera-section {
+    padding: 32px 36px;
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+  }
+
+  .section-title {
+    font-size: 0.72rem;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    color: var(--muted);
+    font-weight: 700;
+  }
+
+  .camera-wrap {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 4/3;
+    background: var(--surface);
+    border: 1.5px solid var(--border);
+    border-radius: 16px;
+    overflow: hidden;
+    box-shadow: var(--shadow-md);
+  }
+
+  .camera-wrap img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+  }
+
+  .camera-placeholder {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-direction: column;
+    gap: 14px;
+    color: var(--muted);
+    background: #f8fafc;
+  }
+
+  .camera-placeholder .icon { font-size: 3.5rem; }
+  .camera-placeholder .hint { font-size: 0.88rem; }
+
+  .status-bar {
+    display: flex;
+    gap: 14px;
+  }
+
+  .stat-card {
+    flex: 1;
+    background: var(--surface);
+    border: 1.5px solid var(--border);
+    border-radius: 12px;
+    padding: 16px 18px;
+    text-align: center;
+    box-shadow: var(--shadow);
+  }
+
+  .stat-card .label {
+    font-size: 0.7rem;
+    color: var(--muted);
+    margin-bottom: 8px;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    font-weight: 700;
+  }
+
+  .stat-card .value {
+    font-family: 'Space Mono', monospace;
+    font-size: 1.5rem;
+    font-weight: 700;
+  }
+
+  .stat-card.focus { border-top: 3px solid var(--focus-color); }
+  .stat-card.focus .value { color: var(--focus-color); }
+  .stat-card.drowsy { border-top: 3px solid var(--drowsy-color); }
+  .stat-card.drowsy .value { color: var(--drowsy-color); }
+  .stat-card.away { border-top: 3px solid var(--away-color); }
+  .stat-card.away .value { color: var(--away-color); }
+
+  /* 오른쪽: 타이머 패널 */
+  .timer-section {
+    background: var(--surface);
+    border-left: 1.5px solid var(--border);
+    padding: 40px 32px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 28px;
+    box-shadow: -4px 0 20px rgba(0,0,0,0.04);
+  }
+
+  .session-label {
+    font-size: 0.72rem;
+    letter-spacing: 3px;
+    text-transform: uppercase;
+    color: var(--muted);
+    font-weight: 700;
+  }
+
+  .pomodoro-count {
+    display: flex;
+    gap: 10px;
+  }
+
+  .pomo-dot {
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    background: var(--border);
+    border: 2px solid var(--border);
+    transition: all 0.4s;
+  }
+
+  .pomo-dot.done {
+    background: var(--accent);
+    border-color: var(--accent);
+  }
+
+  /* 원형 타이머 */
+  .ring-wrap {
+    position: relative;
+    width: 230px;
+    height: 230px;
+  }
+
+  .ring-wrap svg { transform: rotate(-90deg); }
+
+  .ring-bg { fill: none; stroke: var(--border); stroke-width: 10; }
+  .ring-progress {
+    fill: none;
+    stroke: var(--accent);
+    stroke-width: 10;
+    stroke-linecap: round;
+    stroke-dasharray: 628;
+    stroke-dashoffset: 0;
+    transition: stroke-dashoffset 1s linear, stroke 0.4s;
+  }
+
+  .ring-center {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+  }
+
+  .timer-display {
+    font-family: 'Space Mono', monospace;
+    font-size: 2.8rem;
+    font-weight: 700;
+    color: var(--text);
+    letter-spacing: 2px;
+  }
+
+  .timer-phase {
+    font-size: 0.72rem;
+    color: var(--muted);
+    letter-spacing: 3px;
+    font-weight: 700;
+    text-transform: uppercase;
+  }
+
+  .current-status {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    background: var(--bg);
+    border: 1.5px solid var(--border);
+    border-radius: 30px;
+    padding: 10px 22px;
+    width: 100%;
+    justify-content: center;
+  }
+
+  .status-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: var(--muted);
+    transition: background 0.3s;
+  }
+
+  .status-dot.active { animation: pulse 1.5s infinite; }
+
+  @keyframes pulse {
+    0%, 100% { opacity: 1; transform: scale(1); }
+    50% { opacity: 0.5; transform: scale(0.85); }
+  }
+
+  .status-dot.focus { background: var(--focus-color); }
+  .status-dot.drowsy { background: var(--drowsy-color); }
+  .status-dot.away, .status-dot.lying { background: var(--danger); }
+
+  .status-text {
+    font-size: 0.9rem;
+    font-weight: 700;
+    color: var(--text);
+  }
+
+  .btn {
+    width: 100%;
+    padding: 15px;
+    border: none;
+    border-radius: 12px;
+    font-family: 'Space Mono', monospace;
+    font-size: 0.88rem;
+    letter-spacing: 1px;
+    cursor: pointer;
+    transition: all 0.2s;
+    font-weight: 700;
+  }
+
+  .btn-start {
+    background: var(--accent);
+    color: #fff;
+    box-shadow: 0 4px 14px rgba(37,99,235,0.3);
+  }
+  .btn-start:hover {
+    background: #1d4ed8;
+    transform: translateY(-1px);
+    box-shadow: 0 6px 18px rgba(37,99,235,0.4);
+  }
+
+  .btn-stop {
+    background: transparent;
+    color: var(--danger);
+    border: 1.5px solid var(--danger);
+  }
+  .btn-stop:hover {
+    background: var(--danger);
+    color: #fff;
+    transform: translateY(-1px);
+  }
+
+  .result-box {
+    display: none;
+    width: 100%;
+    background: var(--accent-light);
+    border: 1.5px solid #bfdbfe;
+    border-radius: 14px;
+    padding: 22px;
+    text-align: center;
+  }
+
+  .result-score {
+    font-family: 'Space Mono', monospace;
+    font-size: 3rem;
+    color: var(--accent);
+    font-weight: 700;
+  }
+
+  .result-label {
+    font-size: 0.78rem;
+    color: var(--muted);
+    margin-top: 4px;
+    letter-spacing: 1px;
+  }
+
+  .result-breakdown {
+    display: flex;
+    gap: 12px;
+    margin-top: 18px;
+  }
+
+  .breakdown-item {
+    flex: 1;
+    font-size: 0.75rem;
+    color: var(--muted);
+    font-weight: 600;
+  }
+
+  .breakdown-item span {
+    display: block;
+    font-family: 'Space Mono', monospace;
+    font-size: 1.1rem;
+    margin-bottom: 3px;
+    font-weight: 700;
+  }
+
+  .alert-banner {
+    display: none;
+    position: fixed;
+    top: 24px;
+    left: 50%;
+    transform: translateX(-50%);
+    background: var(--danger);
+    color: #fff;
+    padding: 13px 30px;
+    border-radius: 30px;
+    font-weight: 700;
+    font-size: 0.95rem;
+    z-index: 200;
+    box-shadow: 0 4px 20px rgba(239,68,68,0.4);
+    animation: slideDown 0.3s ease;
+  }
+
+  @keyframes slideDown {
+    from { top: -10px; opacity: 0; }
+    to { top: 24px; opacity: 1; }
+  }
+
+  .screen-flash {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: rgba(239,68,68,0.06);
+    pointer-events: none;
+    z-index: 100;
+  }
+</style>
+</head>
+<body>
+
+<div class="screen-flash" id="screenFlash"></div>
+<div class="alert-banner" id="alertBanner">😴 집중하세요!</div>
+
+<header>
+  <div class="logo">FOCUSLENS</div>
+  <a href="/dashboard" class="nav-link">대시보드 →</a>
+</header>
+
+<div class="main">
+  <div class="camera-section">
+    <div class="section-title">실시간 모니터링</div>
+    <div class="camera-wrap">
+      <div class="camera-placeholder" id="placeholder">
+        <div class="icon">📷</div>
+        <div class="hint">세션을 시작하면 카메라가 켜져요</div>
+      </div>
+      <img id="videoFeed" src="" alt="webcam" style="display:none;">
+    </div>
+
+    <div class="status-bar">
+      <div class="stat-card focus">
+        <div class="label">집중</div>
+        <div class="value" id="focusSec">0s</div>
+      </div>
+      <div class="stat-card drowsy">
+        <div class="label">졸음</div>
+        <div class="value" id="drowsySec">0s</div>
+      </div>
+      <div class="stat-card away">
+        <div class="label">이탈</div>
+        <div class="value" id="awaySec">0s</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="timer-section">
+    <div class="session-label">POMODORO TIMER</div>
+
+    <div class="pomodoro-count">
+      <div class="pomo-dot" id="pomo0"></div>
+      <div class="pomo-dot" id="pomo1"></div>
+      <div class="pomo-dot" id="pomo2"></div>
+      <div class="pomo-dot" id="pomo3"></div>
+    </div>
+
+    <div class="ring-wrap">
+      <svg width="230" height="230" viewBox="0 0 230 230">
+        <circle class="ring-bg" cx="115" cy="115" r="100"/>
+        <circle class="ring-progress" id="ringProgress" cx="115" cy="115" r="100"/>
+      </svg>
+      <div class="ring-center">
+        <div class="timer-display" id="timerDisplay">30:00</div>
+        <div class="timer-phase" id="timerPhase">FOCUS</div>
+      </div>
+    </div>
+
+    <div class="current-status">
+      <div class="status-dot" id="statusDot"></div>
+      <div class="status-text" id="statusText">대기중</div>
+    </div>
+
+    <div class="result-box" id="resultBox">
+      <div class="result-score" id="resultScore">—</div>
+      <div class="result-label">집중도 점수</div>
+      <div class="result-breakdown">
+        <div class="breakdown-item">
+          <span id="rFocus" style="color:var(--focus-color)">—</span>집중
+        </div>
+        <div class="breakdown-item">
+          <span id="rDrowsy" style="color:var(--warn)">—</span>졸음
+        </div>
+        <div class="breakdown-item">
+          <span id="rAway" style="color:var(--danger)">—</span>이탈
+        </div>
+      </div>
+    </div>
+
+    <button class="btn btn-start" id="startBtn" onclick="startSession()">▶ 세션 시작</button>
+    <button class="btn btn-stop" id="stopBtn" style="display:none;" onclick="stopSession()">■ 세션 종료</button>
+  </div>
+</div>
+
+<script>
+  const WORK_SEC = 30 * 60;
+  const BREAK_SEC = 5 * 60;
+  const CIRCUMFERENCE = 2 * Math.PI * 100;
+
+  let timerInterval = null;
+  let statusInterval = null;
+  let remaining = WORK_SEC;
+  let isBreak = false;
+  let pomoCount = 0;
+  let alertTimeout = null;
+
+  const statusLabels = {
+    focus: "집중중",
+    drowsy: "😴 졸음 감지",
+    away: "🚫 자리 비움",
+    lying: "😴 엎드림 감지",
+    idle: "대기중"
+  };
+
+  function formatTime(sec) {
+    const m = String(Math.floor(sec / 60)).padStart(2, '0');
+    const s = String(sec % 60).padStart(2, '0');
+    return `${m}:${s}`;
+  }
+
+  function updateRing(remaining, total) {
+    const offset = CIRCUMFERENCE * (1 - remaining / total);
+    document.getElementById('ringProgress').style.strokeDashoffset = offset;
+  }
+
+  async function startSession() {
+    await fetch('/session/start', { method: 'POST' });
+
+    document.getElementById('placeholder').style.display = 'none';
+    const feed = document.getElementById('videoFeed');
+    feed.src = '/video_feed';
+    feed.style.display = 'block';
+
+    document.getElementById('startBtn').style.display = 'none';
+    document.getElementById('stopBtn').style.display = 'block';
+    document.getElementById('resultBox').style.display = 'none';
+
+    remaining = WORK_SEC;
+    isBreak = false;
+    document.getElementById('timerPhase').textContent = 'FOCUS';
+    document.getElementById('ringProgress').style.stroke = '#2563eb';
+
+    timerInterval = setInterval(tickTimer, 1000);
+    statusInterval = setInterval(pollStatus, 1000);
+  }
+
+  function tickTimer() {
+    remaining--;
+    document.getElementById('timerDisplay').textContent = formatTime(remaining);
+    updateRing(remaining, isBreak ? BREAK_SEC : WORK_SEC);
+
+    if (remaining <= 0) {
+      if (!isBreak) {
+        pomoCount++;
+        if (pomoCount <= 4) document.getElementById(`pomo${pomoCount - 1}`).classList.add('done');
+        isBreak = true;
+        remaining = BREAK_SEC;
+        document.getElementById('timerPhase').textContent = 'BREAK';
+        document.getElementById('ringProgress').style.stroke = '#f59e0b';
+        playBeep();
+      } else {
+        isBreak = false;
+        remaining = WORK_SEC;
+        document.getElementById('timerPhase').textContent = 'FOCUS';
+        document.getElementById('ringProgress').style.stroke = '#2563eb';
+        playBeep();
+      }
+    }
+  }
+
+  async function pollStatus() {
+    try {
+      const res = await fetch('/session/status');
+      const data = await res.json();
+      const status = data.current_status;
+
+      const dot = document.getElementById('statusDot');
+      dot.className = 'status-dot active ' + status;
+      document.getElementById('statusText').textContent = statusLabels[status] || status;
+
+      document.getElementById('focusSec').textContent = data.focus + 's';
+      document.getElementById('drowsySec').textContent = (data.drowsy + (data.lying || 0)) + 's';
+      document.getElementById('awaySec').textContent = data.away + 's';
+
+      if ((status === 'drowsy' || status === 'lying' || status === 'away') && !isBreak) {
+        showAlert(status);
+      }
+    } catch (e) {}
+  }
+
+  function showAlert(status) {
+    if (alertTimeout) return;
+    const banner = document.getElementById('alertBanner');
+    const flash = document.getElementById('screenFlash');
+    const msgs = {
+      drowsy: '😴 집중하세요!',
+      lying: '😴 고개를 드세요!',
+      away: '🚫 자리를 비웠어요!'
+    };
+    banner.textContent = msgs[status] || '⚠️ 집중하세요!';
+    banner.style.display = 'block';
+    flash.style.display = 'block';
+    alertTimeout = setTimeout(() => {
+      banner.style.display = 'none';
+      flash.style.display = 'none';
+      alertTimeout = null;
+    }, 2500);
+  }
+
+  async function stopSession() {
+    clearInterval(timerInterval);
+    clearInterval(statusInterval);
+
+    const res = await fetch('/session/end', { method: 'POST' });
+    const data = await res.json();
+
+    document.getElementById('videoFeed').style.display = 'none';
+    document.getElementById('videoFeed').src = '';
+    document.getElementById('placeholder').style.display = 'flex';
+    document.getElementById('startBtn').style.display = 'block';
+    document.getElementById('stopBtn').style.display = 'none';
+
+    const box = document.getElementById('resultBox');
+    box.style.display = 'block';
+    document.getElementById('resultScore').textContent = data.focus_score + '%';
+    document.getElementById('rFocus').textContent = Math.floor(data.focus_sec / 60) + 'm';
+    document.getElementById('rDrowsy').textContent = Math.floor(data.drowsy_sec / 60) + 'm';
+    document.getElementById('rAway').textContent = Math.floor(data.away_sec / 60) + 'm';
+
+    document.getElementById('timerDisplay').textContent = '30:00';
+    document.getElementById('ringProgress').style.strokeDashoffset = 0;
+    document.getElementById('statusDot').className = 'status-dot';
+    document.getElementById('statusText').textContent = '대기중';
+  }
+
+  function playBeep() {
+    const ctx = new AudioContext();
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.frequency.value = 660;
+    gain.gain.setValueAtTime(0.25, ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.6);
+    osc.start();
+    osc.stop(ctx.currentTime + 0.6);
+  }
+</script>
+</body>
+</html>
